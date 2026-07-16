@@ -1,30 +1,9 @@
-# Dependencies
-node_modules/
-
-# Environment variables
+node_modules
+uploads/*.jpg
+uploads/*.png
+uploads/*.webp
+uploads/*.gif
+uploads/*.bmp
 .env
-
-# Uploaded files
-uploads/
-*.jpg
-*.jpeg
-*.png
-*.webp
-*.gif
-
-# Logs
+tunnel.log
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
