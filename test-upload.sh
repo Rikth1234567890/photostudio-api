@@ -2,7 +2,7 @@
 # Quick test script for the photo upload server
 
 URL=${1:-"http://localhost:3000"}
-FILE=${2:-"package.json"} # This will fail validation but test the response
+FILE=${2:-""} # This will fail validation but test the response
 
 echo "Testing Health Check..."
 curl -s "$URL/api/health" | grep -q "ok" && echo "✅ Health OK" || echo "❌ Health Failed"

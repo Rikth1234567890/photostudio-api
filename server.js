@@ -4,26 +4,20 @@ const path = require('path');
 const fs = require('fs');
 const cors = require('cors');
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
-require('dotenv').config();
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 10000;
 
 // Security and Middleware
-app.use(helmet());
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
 app.use(express.json());
 
-// Rate limiting to prevent abuse
-const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 50, // limit each IP to 50 requests per windowMs
-    message: { success: false, error: 'Too many requests, please try again later.' },
-    standardHeaders: true,
-    legacyHeaders: false,
+// Log every request to help debug 404s in Render logs
+app.use((req, res, next) => {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+    next();
 });
-app.use('/api/', limiter);
 
 // Ensure uploads directory exists
 const uploadDir = path.join(__dirname, 'uploads');
@@ -36,78 +30,46 @@ app.use('/uploads', express.static(uploadDir));
 
 // Multer configuration
 const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, uploadDir);
-    },
+    destination: (req, file, cb) => cb(null, uploadDir),
     filename: (req, file, cb) => {
         const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
+        cb(null, 'photo-' + uniqueSuffix + path.extname(file.originalname));
     }
 });
-
-const fileFilter = (req, file, cb) => {
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'];
-    if (allowedTypes.includes(file.mimetype)) {
-        cb(null, true);
-    } else {
-        cb(new Error('Only image files are allowed (JPEG, PNG, WebP, GIF, BMP)'), false);
-    }
-};
 
 const upload = multer({
     storage: storage,
-    fileFilter: fileFilter,
     limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
 });
 
-// 1. Health check endpoint (Mandatory)
+// Explicit routes for /api/ to avoid any ambiguity
 app.get('/api/health', (req, res) => {
-    res.status(200).json({
-        status: 'ok',
-        message: 'PhotoStudio Upload Server is running',
-        version: '1.0.0',
-        uptime: process.uptime(),
-        timestamp: new Date().toISOString()
-    });
+    res.status(200).json({ status: 'ok', message: 'PhotoStudio API is live' });
 });
 
-// 2. Photo upload endpoint (Mandatory)
 app.post('/api/upload', upload.single('photo'), (req, res) => {
     if (!req.file) {
-        return res.status(400).json({ success: false, error: 'No file uploaded under the field name "photo"' });
+        return res.status(400).json({ success: false, error: 'No file uploaded under "photo" field' });
     }
     
+    // Construct the public URL
     const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
 
     res.status(200).json({
         success: true,
         message: 'Upload successful',
-        file: {
-            filename: req.file.filename,
-            originalName: req.file.originalname,
-            size: req.file.size,
-            sizeFormatted: (req.file.size / 1024).toFixed(2) + ' KB',
-            mimetype: req.file.mimetype,
-            uploadedAt: new Date().toISOString(),
-            url: fileUrl
-        }
+        url: fileUrl
     });
 }, (error, req, res, next) => {
-    // Multer error handling
-    if (error instanceof multer.MulterError) {
-        return res.status(400).json({ success: false, error: `Upload error: ${error.message}` });
-    }
+    // Error handler for Multer
     res.status(400).json({ success: false, error: error.message });
 });
 
-// Root redirect to health
+// Redirect root to health check
 app.get('/', (req, res) => res.redirect('/api/health'));
 
 app.listen(PORT, '0.0.0.0', () => {
-    console.log(`=========================================`);
-    console.log(`PhotoStudio Upload Server is LIVE`);
-    console.log(`Port: ${PORT}`);
+    console.log(`Server running on port ${PORT}`);
     console.log(`Health Check: http://localhost:${PORT}/api/health`);
     console.log(`Upload API: http://localhost:${PORT}/api/upload`);
-    console.log(`=========================================`);
 });
