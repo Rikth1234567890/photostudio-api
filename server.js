@@ -6,30 +6,30 @@ const cors = require('cors');
 const helmet = require('helmet');
 
 const app = express();
-// STRICT RENDER COMPLIANCE: Must use process.env.PORT and bind to 0.0.0.0
 const PORT = process.env.PORT || 10000;
 
-// Security and Middleware
+// Security & Middleware
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
 app.use(express.json());
 
-// Path Logger to verify exact URLs being hit
+// GLOBAL PATH LOGGER (This will show in Render logs)
 app.use((req, res, next) => {
-    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+    console.log(`REQ: ${req.method} ${req.url}`);
     next();
 });
 
-// Ensure uploads directory exists
-const uploadDir = path.join(__dirname, 'uploads');
+// ABSOLUTE PATH for uploads to avoid any relative path issues on Render
+const uploadDir = path.resolve(__dirname, 'uploads');
 if (!fs.existsSync(uploadDir)) {
+    console.log("Creating uploads directory at:", uploadDir);
     fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-// Serve uploaded files statically
+// SERVE STATIC FILES
 app.use('/uploads', express.static(uploadDir));
 
-// Multer configuration
+// MULTER SETUP
 const storage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, uploadDir),
     filename: (req, file, cb) => {
@@ -37,63 +37,52 @@ const storage = multer.diskStorage({
         cb(null, 'photo-' + uniqueSuffix + path.extname(file.originalname));
     }
 });
-
 const upload = multer({
     storage: storage,
-    limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
+    limits: { fileSize: 10 * 1024 * 1024 }
 });
 
-// --- API ROUTES ---
+// --- HARDCODED ROUTES (No Router objects to prevent 404s) ---
 
-// 1. Health check (Now with versioning to track deploys)
 app.get('/api/health', (req, res) => {
-    res.status(200).json({
-        status: 'ok',
-        message: 'PhotoStudio API is live',
-        version: '1.0.2', // Incrementing version to verify new deploy
-        uptime: process.uptime()
+    res.json({
+        status: "ok",
+        version: "1.0.3", // VERIFY THIS IN BROWSER
+        message: "API IS LIVE",
+        dir: uploadDir
     });
 });
 
-// 2. Directory listing for verification
 app.get('/api/files', (req, res) => {
-    fs.readdir(uploadDir, (err, files) => {
-        if (err) return res.status(500).json({ error: 'Cannot read uploads folder' });
+    try {
+        const files = fs.readdirSync(uploadDir);
         const fileList = files.map(file => ({
             name: file,
             url: `${req.protocol}://${req.get('host')}/uploads/${file}`
         }));
-        res.status(200).json({ count: files.length, files: fileList });
-    });
+        res.json({ count: files.length, files: fileList });
+    } catch (err) {
+        res.status(500).json({ error: "Failed to read uploads", detail: err.message });
+    }
 });
 
-// 3. Main Upload Endpoint
 app.post('/api/upload', upload.single('photo'), (req, res) => {
     if (!req.file) {
-        return res.status(400).json({ success: false, error: 'No file uploaded under "photo" field' });
+        return res.status(400).json({ success: false, error: 'Missing field "photo"' });
     }
-    
     const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
-    console.log(`SUCCESS: Saved ${req.file.filename}`);
-
-    res.status(200).json({
-        success: true,
-        message: 'Upload successful',
-        url: fileUrl
-    });
+    res.json({ success: true, url: fileUrl, filename: req.file.filename });
 });
 
-// Redirect root to health
+// ROOT REDIRECT
 app.get('/', (req, res) => res.redirect('/api/health'));
 
-// 404 Fallback
+// 404 HANDLER
 app.use((req, res) => {
-    console.log(`404 NOT FOUND: ${req.method} ${req.url}`);
-    res.status(404).json({ error: `Path ${req.url} not found on this server.` });
+    console.log(`404 HIT: ${req.url}`);
+    res.status(404).send(`404: Path ${req.url} not found on version 1.0.3`);
 });
 
-// Start Server - BIND TO 0.0.0.0
 app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server version 1.0.2 starting...`);
-    console.log(`Listening on 0.0.0.0:${PORT}`);
+    console.log(`Server v1.0.3 listening on 0.0.0.0:${PORT}`);
 });
