@@ -44,7 +44,23 @@ const upload = multer({
 
 // Explicit routes for /api/ to avoid any ambiguity
 app.get('/api/health', (req, res) => {
-    res.status(200).json({ status: 'ok', message: 'PhotoStudio API is live' });
+    res.status(200).json({
+        status: 'ok',
+        message: 'PhotoStudio API is live',
+        uptime: process.uptime()
+    });
+});
+
+// Directory listing for verification
+app.get('/api/files', (req, res) => {
+    fs.readdir(uploadDir, (err, files) => {
+        if (err) return res.status(500).json({ error: 'Cannot read uploads folder' });
+        const fileList = files.map(file => ({
+            name: file,
+            url: `${req.protocol}://${req.get('host')}/uploads/${file}`
+        }));
+        res.status(200).json({ count: files.length, files: fileList });
+    });
 });
 
 app.post('/api/upload', upload.single('photo'), (req, res) => {
