@@ -6,6 +6,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 
 const app = express();
+// STRICT RENDER COMPLIANCE: Must use process.env.PORT and bind to 0.0.0.0
 const PORT = process.env.PORT || 10000;
 
 // Security and Middleware
@@ -13,7 +14,7 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
 app.use(express.json());
 
-// Log every request to help debug 404s in Render logs
+// Path Logger to verify exact URLs being hit
 app.use((req, res, next) => {
     console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
     next();
@@ -22,7 +23,7 @@ app.use((req, res, next) => {
 // Ensure uploads directory exists
 const uploadDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadDir)) {
-    fs.mkdirSync(uploadDir);
+    fs.mkdirSync(uploadDir, { recursive: true });
 }
 
 // Serve uploaded files statically
@@ -42,16 +43,19 @@ const upload = multer({
     limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
 });
 
-// Explicit routes for /api/ to avoid any ambiguity
+// --- API ROUTES ---
+
+// 1. Health check (Now with versioning to track deploys)
 app.get('/api/health', (req, res) => {
     res.status(200).json({
         status: 'ok',
         message: 'PhotoStudio API is live',
+        version: '1.0.2', // Incrementing version to verify new deploy
         uptime: process.uptime()
     });
 });
 
-// Directory listing for verification
+// 2. Directory listing for verification
 app.get('/api/files', (req, res) => {
     fs.readdir(uploadDir, (err, files) => {
         if (err) return res.status(500).json({ error: 'Cannot read uploads folder' });
@@ -63,29 +67,33 @@ app.get('/api/files', (req, res) => {
     });
 });
 
+// 3. Main Upload Endpoint
 app.post('/api/upload', upload.single('photo'), (req, res) => {
     if (!req.file) {
         return res.status(400).json({ success: false, error: 'No file uploaded under "photo" field' });
     }
     
-    // Construct the public URL
     const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+    console.log(`SUCCESS: Saved ${req.file.filename}`);
 
     res.status(200).json({
         success: true,
         message: 'Upload successful',
         url: fileUrl
     });
-}, (error, req, res, next) => {
-    // Error handler for Multer
-    res.status(400).json({ success: false, error: error.message });
 });
 
-// Redirect root to health check
+// Redirect root to health
 app.get('/', (req, res) => res.redirect('/api/health'));
 
+// 404 Fallback
+app.use((req, res) => {
+    console.log(`404 NOT FOUND: ${req.method} ${req.url}`);
+    res.status(404).json({ error: `Path ${req.url} not found on this server.` });
+});
+
+// Start Server - BIND TO 0.0.0.0
 app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on port ${PORT}`);
-    console.log(`Health Check: http://localhost:${PORT}/api/health`);
-    console.log(`Upload API: http://localhost:${PORT}/api/upload`);
+    console.log(`Server version 1.0.2 starting...`);
+    console.log(`Listening on 0.0.0.0:${PORT}`);
 });
