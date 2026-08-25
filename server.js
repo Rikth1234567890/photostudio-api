@@ -8,28 +8,27 @@ const helmet = require('helmet');
 const app = express();
 const PORT = process.env.PORT || 10000;
 
-// Security & Middleware
+// Security & Basic Middleware
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
 app.use(express.json());
 
-// GLOBAL PATH LOGGER (This will show in Render logs)
+// Path Logger for debugging
 app.use((req, res, next) => {
-    console.log(`REQ: ${req.method} ${req.url}`);
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
     next();
 });
 
-// ABSOLUTE PATH for uploads to avoid any relative path issues on Render
+// Absolute path for uploads
 const uploadDir = path.resolve(__dirname, 'uploads');
 if (!fs.existsSync(uploadDir)) {
-    console.log("Creating uploads directory at:", uploadDir);
     fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-// SERVE STATIC FILES
+// 4. Serve uploads directory publicly
 app.use('/uploads', express.static(uploadDir));
 
-// MULTER SETUP
+// Multer Setup
 const storage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, uploadDir),
     filename: (req, file, cb) => {
@@ -42,17 +41,18 @@ const upload = multer({
     limits: { fileSize: 10 * 1024 * 1024 }
 });
 
-// --- HARDCODED ROUTES (No Router objects to prevent 404s) ---
+// --- API ROUTES ---
 
+// 7. Health endpoint
 app.get('/api/health', (req, res) => {
-    res.json({
-        status: "ok",
-        version: "1.0.3", // VERIFY THIS IN BROWSER
-        message: "API IS LIVE",
-        dir: uploadDir
+    res.status(200).json({
+        status: 'ok',
+        version: '1.0.4', // Final Fix Version
+        message: 'PhotoStudio API is live'
     });
 });
 
+// 6. List uploaded files
 app.get('/api/files', (req, res) => {
     try {
         const files = fs.readdirSync(uploadDir);
@@ -60,29 +60,37 @@ app.get('/api/files', (req, res) => {
             name: file,
             url: `${req.protocol}://${req.get('host')}/uploads/${file}`
         }));
-        res.json({ count: files.length, files: fileList });
+        res.status(200).json({ success: true, count: files.length, files: fileList });
     } catch (err) {
-        res.status(500).json({ error: "Failed to read uploads", detail: err.message });
+        res.status(500).json({ success: false, error: err.message });
     }
 });
 
+// 1, 2, 5. POST Upload Endpoint
 app.post('/api/upload', upload.single('photo'), (req, res) => {
     if (!req.file) {
-        return res.status(400).json({ success: false, error: 'Missing field "photo"' });
+        return res.status(400).json({ success: false, error: 'Multipart field "photo" is missing' });
     }
+
     const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
-    res.json({ success: true, url: fileUrl, filename: req.file.filename });
+
+    res.status(200).json({
+        success: true,
+        filename: req.file.filename,
+        url: fileUrl
+    });
 });
 
-// ROOT REDIRECT
+// Redirect root to health
 app.get('/', (req, res) => res.redirect('/api/health'));
 
-// 404 HANDLER
+// 8. 404 Fallback (Registered LAST)
 app.use((req, res) => {
-    console.log(`404 HIT: ${req.url}`);
-    res.status(404).send(`404: Path ${req.url} not found on version 1.0.3`);
+    console.log(`404 triggered for: ${req.method} ${req.url}`);
+    res.status(404).send(`Cannot ${req.method} ${req.url}`);
 });
 
+// 9. Listen on PORT and 0.0.0.0
 app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server v1.0.3 listening on 0.0.0.0:${PORT}`);
+    console.log(`Server v1.0.4 live on port ${PORT}`);
 });
