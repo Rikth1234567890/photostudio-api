@@ -22,9 +22,15 @@ app.post('/api/upload', upload.single('photo'), (req, res) => {
     });
 });
 
-// ROUTE 2: HEALTH
+// ROUTE 2: HEALTH (Updated with Render Info)
 app.get('/api/health', (req, res) => {
-    res.status(200).json({ status: 'ok', version: '1.0.9' });
+    res.json({
+        status: "ok",
+        version: "1.1.0",
+        commit: process.env.RENDER_GIT_COMMIT || "unknown",
+        branch: process.env.RENDER_GIT_BRANCH || "unknown",
+        service: process.env.RENDER_SERVICE_NAME || "unknown"
+    });
 });
 
 // ROUTE 3: FILES
@@ -33,14 +39,14 @@ app.get('/api/files', (req, res) => {
     res.json(files.map(f => ({ name: f, url: `https://${req.get('host')}/uploads/${f}` })));
 });
 
-// ROUTE 4: ROOT
-app.get('/', (req, res) => res.send('SERVER_1.0.9_ACTIVE'));
+// ROUTE 4: ROOT SIGNATURE
+app.get('/', (req, res) => res.send('API_V1.1.0_ONLINE'));
 
 // LAST FALLBACK
 app.use((req, res) => {
-    res.status(404).send(`CANNOT_${req.method}_${req.url}_1.0.9`);
+    res.status(404).send(`CANNOT_${req.method}_${req.url}_1.1.0`);
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-    console.log(`v1.0.9 on ${PORT}`);
+    console.log(`v1.1.0 on ${PORT}`);
 });
